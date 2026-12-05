@@ -73,4 +73,6 @@ runs:
         if [[ -n "$ADC_DPI" ]]; then
           adc_args+=(--dpi="$ADC_DPI")
         fi
-        adc run "${adc_args[@]}" -- bash -euc "$ADC_COMMAND"
+        # Replace this shell with adc. A cancelled job signals only the step's own process, so a
+        # shell left in front of adc would exit and adc would be killed before it releases the device.
+        exec adc run "${adc_args[@]}" -- bash -euc "$ADC_COMMAND"
