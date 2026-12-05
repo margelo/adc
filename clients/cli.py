@@ -58,34 +58,55 @@ async def mirror_device(client, lease_id, full_resolution):
     return await run_local_command(command, environment)
 
 
+async def run_on_device(client, args, lease, command):
+    lease_id = lease["id"]
+    await client.wait_active(lease, args.timeout)
+    async with AdbRelay(client, lease_id, booking_name=args.name) as relay, adb_environment(args.adb_burst) as adb_env:
+        try:
+            connected = await connect_adb(relay.serial, env=adb_env)
+            print(connected, file=sys.stderr)
+            environment = os.environ.copy()
+            if adb_env is not None:
+                environment.update(adb_env)
+            environment.update(ANDROID_SERIAL=relay.serial, ADC_LEASE_ID=lease_id)
+            return await run_local_command(command, environment)
+        finally:
+            if adb_env is None:
+                with suppress(CloudError):
+                    await adb("disconnect", relay.serial)
+
+
 async def run_command(client, args):
     command = args.command
     if command and command[0] == "--":
         command = command[1:]
     if not command:
         raise CloudError("Provide a command after --")
-    lease = await client.provision(
+    provisioning = client.provision(
         args.name, args.purpose,
         form_factor=args.form_factor, api_level=args.api_level, width=args.width, height=args.height, dpi=args.dpi,
     )
-    lease_id = lease["id"]
+    request = asyncio.ensure_future(provisioning)
     try:
-        await client.wait_active(lease, args.timeout)
-        async with AdbRelay(client, lease_id, booking_name=args.name) as relay, adb_environment(args.adb_burst) as adb_env:
-            try:
-                connected = await connect_adb(relay.serial, env=adb_env)
-                print(connected, file=sys.stderr)
-                environment = os.environ.copy()
-                if adb_env is not None:
-                    environment.update(adb_env)
-                environment.update(ANDROID_SERIAL=relay.serial, ADC_LEASE_ID=lease_id)
-                return await run_local_command(command, environment)
-            finally:
-                if adb_env is None:
-                    with suppress(CloudError):
-                        await adb("disconnect", relay.serial)
+        lease = await asyncio.shield(request)
+    except asyncio.CancelledError:
+        # The API may already have created the lease, and only its response carries the ID to release.
+        lease = await request
+        await client.release(lease["id"])
+        raise
+    lease_id = lease["id"]
+    running = run_on_device(client, args, lease, command)
+    session = asyncio.ensure_future(running)
+    try:
+        return await asyncio.shield(session)
     finally:
-        await client.release(lease_id)
+        # After a cancellation the session is still running here. Release the lease before stopping it,
+        # because a CI runner kills this process a few seconds after it cancels a job.
+        try:
+            await client.release(lease_id)
+        finally:
+            session.cancel()
+            await asyncio.gather(session, return_exceptions=True)
 
 
 async def execute(args):
@@ -199,8 +220,17 @@ def main():
     async def run_with_signals():
         loop = asyncio.get_running_loop()
         task = asyncio.current_task()
-        for signum in [signal.SIGINT, signal.SIGTERM]:
-            loop.add_signal_handler(signum, task.cancel)
+        signals = [signal.SIGINT, signal.SIGTERM]
+
+        def cancel_once():
+            # Ignore later signals so they cannot interrupt the cleanup that the first one started, such as
+            # releasing a lease. GitHub Actions sends SIGINT and then SIGTERM to a cancelled step.
+            for signum in signals:
+                loop.add_signal_handler(signum, lambda: None)
+            task.cancel()
+
+        for signum in signals:
+            loop.add_signal_handler(signum, cancel_once)
         return await execute(args)
 
     with asyncio.Runner() as runner:
