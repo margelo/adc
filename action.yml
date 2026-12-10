@@ -28,6 +28,9 @@ inputs:
   dpi:
     description: Optional display density in DPI
     required: false
+  architecture:
+    description: Optional CPU architecture the device must have (arm64 or amd64); any architecture by default
+    required: false
   provision-timeout-seconds:
     description: Maximum wait for a newly bootstrapped cloud device
     default: '600'
@@ -54,6 +57,7 @@ runs:
         ADC_WIDTH: ${{ inputs.width }}
         ADC_HEIGHT: ${{ inputs.height }}
         ADC_DPI: ${{ inputs.dpi }}
+        ADC_ARCHITECTURE: ${{ inputs.architecture }}
         ADC_TIMEOUT: ${{ inputs.provision-timeout-seconds }}
       run: |
         command -v adb >/dev/null || { echo 'Install Android platform-tools before using this action.' >&2; exit 1; }
@@ -72,6 +76,9 @@ runs:
         fi
         if [[ -n "$ADC_DPI" ]]; then
           adc_args+=(--dpi="$ADC_DPI")
+        fi
+        if [[ -n "$ADC_ARCHITECTURE" ]]; then
+          adc_args+=(--architecture="$ADC_ARCHITECTURE")
         fi
         # Replace this shell with adc. A cancelled job signals only the step's own process, so a
         # shell left in front of adc would exit and adc would be killed before it releases the device.

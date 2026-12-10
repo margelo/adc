@@ -85,6 +85,7 @@ async def run_command(client, args):
     provisioning = client.provision(
         args.name, args.purpose,
         form_factor=args.form_factor, api_level=args.api_level, width=args.width, height=args.height, dpi=args.dpi,
+        architecture=args.architecture,
     )
     request = asyncio.ensure_future(provisioning)
     try:
@@ -142,6 +143,7 @@ async def execute(args):
             lease = await client.provision(
                 args.name, args.purpose, args.idempotency_key,
                 form_factor=args.form_factor, api_level=args.api_level, width=args.width, height=args.height, dpi=args.dpi,
+                architecture=args.architecture,
             )
             if args.wait:
                 try:
@@ -198,6 +200,8 @@ def parser():
         item.add_argument("--width", type=int, help="Display width in pixels")
         item.add_argument("--height", type=int, help="Display height in pixels")
         item.add_argument("--dpi", type=int, help="Display density in DPI")
+        item.add_argument("--architecture", choices=["arm64", "amd64"],
+                          help="Wait for a device with this CPU architecture; any architecture by default")
     run.add_argument("command", nargs=argparse.REMAINDER)
     mirror = sub.add_parser("mirror", help="Open a scrcpy preview for an active lease using ADB Burst")
     mirror.add_argument("lease_id")
