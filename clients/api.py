@@ -12,6 +12,7 @@ from clients.credentials import CredentialError, load_credentials
 
 DEFAULT_API_URL = "https://api.agentdevicecloud.xyz"
 FormFactor = Literal["phone", "tv"]
+Architecture = Literal["arm64", "amd64"]
 
 
 class CloudError(RuntimeError):
@@ -86,7 +87,7 @@ class CloudClient:
         self, name: str, purpose: str, idempotency_key: str | None = None,
         *, api_level: int | None = None, width: int | None = None,
         height: int | None = None, dpi: int | None = None,
-        form_factor: FormFactor | None = None,
+        form_factor: FormFactor | None = None, architecture: Architecture | None = None,
     ):
         if idempotency_key is None:
             identifier = uuid.uuid4()
@@ -94,6 +95,7 @@ class CloudClient:
         body = {"name": name, "purpose": purpose, "idempotency_key": idempotency_key}
         device_options = {
             "form_factor": form_factor, "api_level": api_level, "width": width, "height": height, "dpi": dpi,
+            "architecture": architecture,
         }
         for key, value in device_options.items():
             if value is not None:

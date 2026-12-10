@@ -29,6 +29,12 @@ adc provision --form-factor tv --wait
 adc run --name layout --api-level 35 --width 1080 --height 1920 --dpi 400 -- adb shell wm size
 ```
 
+A lease gets any available device by default. Pass `--architecture arm64` or `--architecture amd64` when the app only ships native code for one CPU architecture. The lease then waits for a device on a matching server and never starts on another one.
+
+```sh
+adc run --name perf --architecture arm64 -- adb shell getprop ro.product.cpu.abi
+```
+
 ### Mirror a leased device
 
 Install [scrcpy](https://github.com/Genymobile/scrcpy) and Android SDK Platform-Tools 36.0.0 or newer.
@@ -60,7 +66,7 @@ Give the runner access to `adb` and store your Cloud Devices API key as the `ADC
     command: adb shell getprop sys.boot_completed
 ```
 
-The action uses the same CLI and releases the device when the command exits. Set `form-factor: tv` for Android TV. Each device setting is optional. Use `api-url` to select a different API environment.
+The action uses the same CLI and releases the device when the command exits. Set `form-factor: tv` for Android TV and `architecture: arm64` or `architecture: amd64` to require a CPU architecture. Each device setting is optional. Use `api-url` to select a different API environment.
 
 ## MCP
 
